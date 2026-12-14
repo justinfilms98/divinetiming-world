@@ -50,8 +50,8 @@ describe('booking email templates', () => {
     });
 
     expect(fetchMock).toHaveBeenCalledOnce();
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    const body = JSON.parse(String(init.body));
+    const init = fetchMock.mock.calls[0]?.[1] as unknown as RequestInit;
+    const body = JSON.parse(String(init?.body));
     expect(body.subject).toMatch(/^New booking inquiry:/);
     expect(body.reply_to).toBe('visitor@example.com');
     expect(body.html).toContain('Open in admin');
@@ -66,8 +66,8 @@ describe('booking email templates', () => {
 
     await sendInquiryAcknowledgement('visitor@example.com', 'Lex QA');
 
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    const body = JSON.parse(String(init.body));
+    const init = fetchMock.mock.calls[0]?.[1] as unknown as RequestInit;
+    const body = JSON.parse(String(init?.body));
     expect(body.subject).toContain('DIVINE:TIMING');
     expect(body.html).toContain('DIVINE:TIMING');
     expect(body.html).toMatch(/not a booking confirmation|not a promise of availability/i);
