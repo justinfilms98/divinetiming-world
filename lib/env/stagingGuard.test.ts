@@ -18,6 +18,21 @@ describe('assertStagingIsolation', () => {
         supabaseUrl: `https://${STAGING_SUPABASE_REF}.supabase.co`,
       })
     ).not.toThrow();
+    expect(() =>
+      assertStagingIsolation({
+        gitRef: 'staging/next-16.5',
+        supabaseUrl: `https://${STAGING_SUPABASE_REF}.supabase.co`,
+      })
+    ).not.toThrow();
+  });
+
+  it('refuses staging/next-16.5 when pointed at production', () => {
+    expect(() =>
+      assertStagingIsolation({
+        gitRef: 'staging/next-16.5',
+        supabaseUrl: `https://${PRODUCTION_SUPABASE_REF}.supabase.co`,
+      })
+    ).toThrow(/production|Refusing/i);
   });
 
   it('refuses staging branches on production or missing URL', () => {

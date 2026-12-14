@@ -15,12 +15,15 @@ export interface FakeDb {
   calls: { op: Op; table: string; payload?: unknown; filters: [string, unknown][] }[];
 }
 
-class Query implements PromiseLike<{ data: unknown; error: FakeError | null }> {
+class Query implements PromiseLike<{ data: unknown; error: FakeError | null; count: number | null }> {
   private op: Op = 'select';
   private payload: Row | null = null;
   private filters: [string, unknown][] = [];
   private inFilters: [string, readonly unknown[]][] = [];
+  private gteFilters: [string, string][] = [];
   private returnRows = false;
+  private head = false;
+  private wantCount = false;
   private mode: 'many' | 'single' | 'maybe' = 'many';
 
   constructor(
@@ -28,8 +31,10 @@ class Query implements PromiseLike<{ data: unknown; error: FakeError | null }> {
     private table: string
   ) {}
 
-  select() {
+  select(_columns?: string, opts?: { count?: string; head?: boolean }) {
     this.returnRows = true;
+    this.wantCount = opts?.count === 'exact';
+    this.head = opts?.head === true;
     return this;
   }
   update(values: Row) {
@@ -48,6 +53,10 @@ class Query implements PromiseLike<{ data: unknown; error: FakeError | null }> {
   }
   eq(col: string, value: unknown) {
     this.filters.push([col, value]);
+    return this;
+  }
+  gte(col: string, value: unknown) {
+    this.gteFilters.push([col, String(value)]);
     return this;
   }
   in(col: string, values: readonly unknown[]) {
@@ -74,11 +83,20 @@ class Query implements PromiseLike<{ data: unknown; error: FakeError | null }> {
     return this;
   }
 
-  private run(): { data: unknown; error: FakeError | null } {
+  private run(): { data: unknown; error: FakeError | null; count: number | null } {
     const rows = (this.db.tables[this.table] ??= []);
     this.db.calls.push({ op: this.op, table: this.table, payload: this.payload ?? undefined, filters: [...this.filters] });
     const matches = (r: Row) => {
       if (!this.inFilters.every(([c, vs]) => vs.includes(r[c]))) return false;
+      if (
+        !this.gteFilters.every(([c, v]) => {
+          const cell = r[c];
+          if (cell == null) return false;
+          return String(cell) >= v;
+        })
+      ) {
+        return false;
+      }
       return this.filters.every(([c, v]) => {
         if (c === '__or' && typeof v === 'string') {
           const needles = [...v.matchAll(/ilike\.%([^%]+)%/gi)].map((m) => m[1]!);
@@ -93,39 +111,43 @@ class Query implements PromiseLike<{ data: unknown; error: FakeError | null }> {
 
     if (this.op === 'select') {
       const err = this.db.failOn?.('select', this.table);
-      if (err) return { data: null, error: err };
+      if (err) return { data: null, error: err, count: null };
       out = rows.filter(matches).map((r) => ({ ...r }));
     } else if (this.op === 'insert') {
       const err = this.db.failOn?.('insert', this.table, this.payload ?? undefined);
-      if (err) return { data: null, error: err };
-      const row = { id: `fake-${rows.length + 1}`, ...this.payload };
+      if (err) return { data: null, error: err, count: null };
+      const row = { id: `fake-${rows.length + 1}`, created_at: new Date().toISOString(), ...this.payload };
       rows.push(row);
       out = [{ ...row }];
     } else if (this.op === 'update') {
       for (const r of rows.filter(matches)) {
         const err = this.db.failOn?.('update', this.table, r);
-        if (err) return { data: null, error: err };
+        if (err) return { data: null, error: err, count: null };
         Object.assign(r, this.payload);
         out.push({ ...r });
       }
     } else {
       for (const r of rows.filter(matches)) {
         const err = this.db.failOn?.('delete', this.table, r);
-        if (err) return { data: null, error: err };
+        if (err) return { data: null, error: err, count: null };
       }
       this.db.tables[this.table] = rows.filter((r) => !matches(r));
     }
 
-    if (this.mode === 'single') {
-      if (out.length !== 1) return { data: null, error: { message: 'JSON object requested, multiple (or no) rows returned', code: 'PGRST116' } };
-      return { data: out[0], error: null };
+    const count = this.wantCount ? out.length : null;
+    if (this.head && this.op === 'select') {
+      return { data: null, error: null, count };
     }
-    if (this.mode === 'maybe') return { data: out[0] ?? null, error: null };
-    return { data: this.returnRows || this.op === 'select' ? out : null, error: null };
+    if (this.mode === 'single') {
+      if (out.length !== 1) return { data: null, error: { message: 'JSON object requested, multiple (or no) rows returned', code: 'PGRST116' }, count };
+      return { data: out[0], error: null, count };
+    }
+    if (this.mode === 'maybe') return { data: out[0] ?? null, error: null, count };
+    return { data: this.returnRows || this.op === 'select' ? out : null, error: null, count };
   }
 
-  then<A = { data: unknown; error: FakeError | null }, B = never>(
-    onfulfilled?: ((value: { data: unknown; error: FakeError | null }) => A | PromiseLike<A>) | null,
+  then<A = { data: unknown; error: FakeError | null; count: number | null }, B = never>(
+    onfulfilled?: ((value: { data: unknown; error: FakeError | null; count: number | null }) => A | PromiseLike<A>) | null,
     onrejected?: ((reason: unknown) => B | PromiseLike<B>) | null
   ): PromiseLike<A | B> {
     return Promise.resolve(this.run()).then(onfulfilled, onrejected);

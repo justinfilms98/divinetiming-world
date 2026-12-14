@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/supabase/service';
-import { sendBookingNotification, sendInquiryAcknowledgement } from '@/lib/email/notify';
+import {
+  logBookingNotify,
+  sendBookingNotification,
+  sendInquiryAcknowledgement,
+} from '@/lib/email/notify';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Each inquiry emails an acknowledgement, so cap repeats per address to stop mail-bombing. */
@@ -117,6 +121,8 @@ export async function POST(request: NextRequest) {
         how_heard: row.how_heard as string | null,
         message,
       });
+    } else {
+      logBookingNotify({ kind: 'owner_alert', outcome: 'skipped_no_recipient' });
     }
     await sendInquiryAcknowledgement(email, name);
 

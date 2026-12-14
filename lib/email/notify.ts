@@ -23,15 +23,46 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+export type BookingNotifyKind = 'owner_alert' | 'visitor_ack';
+export type BookingNotifyOutcome =
+  | 'sent'
+  | 'not_configured'
+  | 'skipped_no_recipient'
+  | 'provider_error'
+  | 'network_error';
+
+/**
+ * Privacy-safe booking mail telemetry: no addresses, names, subjects, or bodies.
+ * Safe to keep in Vercel/runtime logs.
+ */
+export function logBookingNotify(opts: {
+  kind: BookingNotifyKind;
+  outcome: BookingNotifyOutcome;
+  httpStatus?: number;
+}): void {
+  const payload: Record<string, unknown> = {
+    event: 'booking_notify',
+    kind: opts.kind,
+    outcome: opts.outcome,
+    ok: opts.outcome === 'sent',
+  };
+  if (opts.httpStatus != null) payload.httpStatus = opts.httpStatus;
+  console.info(JSON.stringify(payload));
+}
+
 interface SendArgs {
   to: string;
   subject: string;
   html: string;
   replyTo?: string;
+  kind: BookingNotifyKind;
 }
 
-async function send({ to, subject, html, replyTo }: SendArgs): Promise<boolean> {
-  if (!isEmailConfigured()) return false;
+async function send({ to, subject, html, replyTo, kind }: SendArgs): Promise<boolean> {
+  if (!isEmailConfigured()) {
+    logBookingNotify({ kind, outcome: 'not_configured' });
+    return false;
+  }
 
   try {
     const res = await fetch(RESEND_ENDPOINT, {
@@ -50,12 +81,15 @@ async function send({ to, subject, html, replyTo }: SendArgs): Promise<boolean> 
     });
 
     if (!res.ok) {
-      console.error('Resend send failed:', res.status, await res.text().catch(() => ''));
+      // Status only — never log response bodies (may echo addresses or content).
+      logBookingNotify({ kind, outcome: 'provider_error', httpStatus: res.status });
+      await res.text().catch(() => '');
       return false;
     }
+    logBookingNotify({ kind, outcome: 'sent', httpStatus: res.status });
     return true;
-  } catch (err) {
-    console.error('Resend send error:', err);
+  } catch {
+    logBookingNotify({ kind, outcome: 'network_error' });
     return false;
   }
 }
@@ -127,7 +161,7 @@ export async function sendBookingNotification(
     </div>
   `;
 
-  return send({ to, subject, html, replyTo: inquiry.email });
+  return send({ to, subject, html, replyTo: inquiry.email, kind: 'owner_alert' });
 }
 
 /** Confirms to the sender that their inquiry landed. Best effort. */
@@ -143,5 +177,5 @@ export async function sendInquiryAcknowledgement(
     </div>
   `;
 
-  return send({ to, subject: 'We received your inquiry — DIVINE:TIMING', html });
+  return send({ to, subject: 'We received your inquiry — DIVINE:TIMING', html, kind: 'visitor_ack' });
 }
