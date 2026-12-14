@@ -48,6 +48,8 @@ const initialState = {
   budgetRange: '',
   message: '',
   howHeard: '',
+  /** Honeypot — real visitors leave empty; bots that fill it are discarded server-side. */
+  website: '',
 };
 
 const fieldClass =
@@ -107,6 +109,18 @@ export function BookingInquiryForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="absolute -left-[10000px] h-0 w-0 overflow-hidden" aria-hidden="true">
+        <label htmlFor="bk-website">Website</label>
+        <input
+          id="bk-website"
+          name="website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          value={form.website}
+          onChange={set('website')}
+        />
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <div>
           <label htmlFor="bk-name" className={labelClass}>Name *</label>

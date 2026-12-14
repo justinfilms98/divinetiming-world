@@ -31,6 +31,8 @@ export function ContactForm() {
     location: '',
     budgetRange: '',
     message: '',
+    /** Honeypot — real visitors leave empty; bots that fill it are discarded server-side. */
+    website: '',
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -64,6 +66,7 @@ export function ContactForm() {
         location: '',
         budgetRange: '',
         message: '',
+        website: '',
       });
     } catch {
       setStatus('error');
@@ -92,6 +95,18 @@ export function ContactForm() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="absolute -left-[10000px] h-0 w-0 overflow-hidden" aria-hidden="true">
+          <label htmlFor="contact-website">Website</label>
+          <input
+            id="contact-website"
+            name="website"
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            value={formData.website}
+            onChange={(e) => setFormData((p) => ({ ...p, website: e.target.value }))}
+          />
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
             <label htmlFor="name" className="block type-small text-[var(--text-muted)] font-medium mb-2">
