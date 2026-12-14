@@ -37,7 +37,11 @@ describe('booking email templates', () => {
   });
 
   it('owner alert includes admin deep link and reply-to without promising availability', async () => {
-    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    const bodies: string[] = [];
+    const fetchMock = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      bodies.push(String(init?.body ?? ''));
+      return new Response('{}', { status: 200 });
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     await sendBookingNotification('owner@example.com', {
@@ -50,8 +54,7 @@ describe('booking email templates', () => {
     });
 
     expect(fetchMock).toHaveBeenCalledOnce();
-    const init = fetchMock.mock.calls[0]?.[1] as unknown as RequestInit;
-    const body = JSON.parse(String(init?.body));
+    const body = JSON.parse(bodies[0]!);
     expect(body.subject).toMatch(/^New booking inquiry:/);
     expect(body.reply_to).toBe('visitor@example.com');
     expect(body.html).toContain('Open in admin');
@@ -61,13 +64,16 @@ describe('booking email templates', () => {
   });
 
   it('visitor acknowledgement is branded and does not promise availability', async () => {
-    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    const bodies: string[] = [];
+    const fetchMock = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      bodies.push(String(init?.body ?? ''));
+      return new Response('{}', { status: 200 });
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     await sendInquiryAcknowledgement('visitor@example.com', 'Lex QA');
 
-    const init = fetchMock.mock.calls[0]?.[1] as unknown as RequestInit;
-    const body = JSON.parse(String(init?.body));
+    const body = JSON.parse(bodies[0]!);
     expect(body.subject).toContain('DIVINE:TIMING');
     expect(body.html).toContain('DIVINE:TIMING');
     expect(body.html).toMatch(/not a booking confirmation|not a promise of availability/i);
