@@ -109,6 +109,10 @@ export interface BookingNotificationFields {
   budget_range?: string | null;
   how_heard?: string | null;
   message: string;
+  /** Persisted inquiry id — used for the admin deep link only. */
+  inquiry_id?: string | null;
+  /** Absolute admin URL for this inquiry when known. */
+  admin_url?: string | null;
 }
 
 const FIELD_LABELS: [keyof BookingNotificationFields, string][] = [
@@ -140,23 +144,42 @@ export async function sendBookingNotification(
   })
     .map(
       ([key, label]) =>
-        `<tr><td style="padding:4px 16px 4px 0;color:#5E5E5E;">${label}</td><td style="padding:4px 0;color:#1C1C1C;">${escapeHtml(String(inquiry[key]))}</td></tr>`
+        `<tr><td style="padding:6px 16px 6px 0;color:#5E5E5E;vertical-align:top;font-size:14px;">${label}</td><td style="padding:6px 0;color:#1C1C1C;font-size:14px;">${escapeHtml(String(inquiry[key]))}</td></tr>`
     )
     .join('');
 
   const subjectParts = [inquiry.event_name, inquiry.city].filter(Boolean).join(' · ');
   const subject = subjectParts
-    ? `Booking inquiry: ${inquiry.name} — ${subjectParts}`
-    : `Booking inquiry: ${inquiry.name}`;
+    ? `New booking inquiry: ${inquiry.name} — ${subjectParts}`
+    : `New booking inquiry: ${inquiry.name}`;
+
+  const adminUrl =
+    typeof inquiry.admin_url === 'string' && inquiry.admin_url.startsWith('http')
+      ? inquiry.admin_url
+      : null;
 
   const html = `
-    <div style="font-family:system-ui,-apple-system,sans-serif;max-width:640px;">
-      <p style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#C6A75E;margin:0 0 8px;">New booking inquiry</p>
-      <h1 style="font-size:22px;margin:0 0 4px;color:#1C1C1C;">${escapeHtml(inquiry.name)}</h1>
-      <p style="margin:0 0 20px;"><a href="mailto:${escapeHtml(inquiry.email)}" style="color:#C6A75E;">${escapeHtml(inquiry.email)}</a></p>
-      ${rows ? `<table style="border-collapse:collapse;font-size:14px;margin-bottom:20px;">${rows}</table>` : ''}
-      <div style="border-top:1px solid #E8E1D6;padding-top:16px;">
-        <p style="font-size:14px;color:#1C1C1C;white-space:pre-wrap;margin:0;">${escapeHtml(inquiry.message)}</p>
+    <div style="font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:640px;margin:0 auto;padding:24px 16px;background:#F7F4EF;">
+      <div style="background:#FFFFFF;border:1px solid #E8E1D6;border-radius:12px;padding:28px 24px;">
+        <p style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#C6A75E;margin:0 0 12px;">New booking inquiry</p>
+        <h1 style="font-size:22px;line-height:1.25;margin:0 0 6px;color:#1C1C1C;">${escapeHtml(inquiry.name)}</h1>
+        <p style="margin:0 0 20px;font-size:15px;">
+          <a href="mailto:${escapeHtml(inquiry.email)}" style="color:#C6A75E;text-decoration:none;">${escapeHtml(inquiry.email)}</a>
+        </p>
+        ${rows ? `<table style="border-collapse:collapse;width:100%;margin:0 0 20px;">${rows}</table>` : ''}
+        <div style="border-top:1px solid #E8E1D6;padding-top:16px;margin-bottom:24px;">
+          <p style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#5E5E5E;margin:0 0 8px;">Message</p>
+          <p style="font-size:15px;line-height:1.55;color:#1C1C1C;white-space:pre-wrap;margin:0;">${escapeHtml(inquiry.message)}</p>
+        </div>
+        ${
+          adminUrl
+            ? `<p style="margin:0 0 8px;">
+          <a href="${escapeHtml(adminUrl)}" style="display:inline-block;background:#C6A75E;color:#0B0B0C;text-decoration:none;font-size:14px;font-weight:600;padding:12px 18px;border-radius:999px;">Open in admin</a>
+        </p>
+        <p style="margin:0;font-size:12px;color:#5E5E5E;word-break:break-all;">${escapeHtml(adminUrl)}</p>`
+            : ''
+        }
+        <p style="margin:20px 0 0;font-size:12px;color:#5E5E5E;">Reply to this email to respond directly to the sender.</p>
       </div>
     </div>
   `;
@@ -170,10 +193,14 @@ export async function sendInquiryAcknowledgement(
   name: string
 ): Promise<boolean> {
   const html = `
-    <div style="font-family:system-ui,-apple-system,sans-serif;max-width:640px;">
-      <p style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#C6A75E;margin:0 0 8px;">DIVINE:TIMING</p>
-      <p style="font-size:16px;color:#1C1C1C;">Thanks ${escapeHtml(name)} — your inquiry reached us.</p>
-      <p style="font-size:14px;color:#5E5E5E;">We read every message and will come back to you shortly with availability and details.</p>
+    <div style="font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:640px;margin:0 auto;padding:24px 16px;background:#0B0B0C;">
+      <div style="background:#141414;border:1px solid rgba(198,167,94,0.28);border-radius:12px;padding:28px 24px;">
+        <p style="font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:#C6A75E;margin:0 0 16px;">DIVINE:TIMING</p>
+        <p style="font-size:18px;line-height:1.4;color:#F7F4EF;margin:0 0 12px;">Thanks ${escapeHtml(name)} — we received your inquiry.</p>
+        <p style="font-size:15px;line-height:1.6;color:#B8B2A8;margin:0 0 12px;">Our team reads every message and will follow up with next steps.</p>
+        <p style="font-size:14px;line-height:1.55;color:#8A847C;margin:0;">This confirms receipt only. It is not a booking confirmation or a promise of availability.</p>
+      </div>
+      <p style="font-size:12px;color:#5E5E5E;text-align:center;margin:20px 0 0;">divinetiming.world</p>
     </div>
   `;
 

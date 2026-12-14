@@ -5,6 +5,7 @@ import {
   sendBookingNotification,
   sendInquiryAcknowledgement,
 } from '@/lib/email/notify';
+import { BASE_URL } from '@/lib/site';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Each inquiry emails an acknowledgement, so cap repeats per address to stop mail-bombing. */
@@ -89,12 +90,19 @@ export async function POST(request: NextRequest) {
     };
     if (eventType !== null) row.event_type = eventType;
 
-    const { error } = await supabase.from('booking_inquiries').insert(row);
+    const { data: saved, error } = await supabase
+      .from('booking_inquiries')
+      .insert(row)
+      .select('id')
+      .single();
 
-    if (error) {
+    if (error || !saved?.id) {
       console.error('Booking inquiry insert error:', error);
       return NextResponse.json({ error: 'Failed to save inquiry' }, { status: 500 });
     }
+
+    const inquiryId = String(saved.id);
+    const adminUrl = `${BASE_URL}/admin/booking-inquiries?status=new#inquiry-${inquiryId}`;
 
     // Notifications are best effort: the inquiry is already saved, so a mail
     // failure must not surface as a submission failure.
@@ -120,6 +128,8 @@ export async function POST(request: NextRequest) {
         budget_range: budgetRange,
         how_heard: row.how_heard as string | null,
         message,
+        inquiry_id: inquiryId,
+        admin_url: adminUrl,
       });
     } else {
       logBookingNotify({ kind: 'owner_alert', outcome: 'skipped_no_recipient' });

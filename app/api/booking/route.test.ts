@@ -93,6 +93,13 @@ describe('POST /api/booking', () => {
       city: 'Lisbon',
     });
     expect(mail.sendBookingNotification).toHaveBeenCalledOnce();
+    const notifyArgs = mail.sendBookingNotification.mock.calls[0] as unknown[];
+    expect(notifyArgs[0]).toBe('bookings@example.com');
+    expect(notifyArgs[1]).toMatchObject({
+      name: 'QA Booker',
+      inquiry_id: expect.any(String),
+      admin_url: expect.stringMatching(/\/admin\/booking-inquiries\?status=new#inquiry-/),
+    });
     expect(mail.sendInquiryAcknowledgement).toHaveBeenCalledOnce();
   });
 
