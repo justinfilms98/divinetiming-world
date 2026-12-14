@@ -4,9 +4,7 @@ import type { NextConfig } from "next";
 // staging Supabase project. Prevents a staging preview from silently using production.
 const STAGING_SUPABASE_REF = 'goapnjajsjslxbjqthyo';
 const PRODUCTION_SUPABASE_REF = 'lokewuvbrrvmlgdwivoa';
-const stagingBranch =
-  process.env.VERCEL_GIT_COMMIT_REF === 'staging/d2a' ||
-  process.env.VERCEL_GIT_COMMIT_REF === 'staging/d3a';
+const stagingBranch = (process.env.VERCEL_GIT_COMMIT_REF ?? '').startsWith('staging/');
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 if (stagingBranch && !supabaseUrl.includes(STAGING_SUPABASE_REF)) {
   throw new Error(

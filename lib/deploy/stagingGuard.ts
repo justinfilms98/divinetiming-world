@@ -4,7 +4,8 @@ export const STAGING_SUPABASE_REF = 'goapnjajsjslxbjqthyo';
 export const PRODUCTION_SUPABASE_REF = 'lokewuvbrrvmlgdwivoa';
 
 export function isStagingDeployBranch(ref = process.env.VERCEL_GIT_COMMIT_REF ?? ''): boolean {
-  return ref === 'staging/d2a' || ref === 'staging/d3a';
+  // Any staging/* branch must use Divine Timing Staging Supabase (fail closed).
+  return ref.startsWith('staging/');
 }
 
 /** Returns false when a staging branch is pointed at the wrong Supabase project. */
