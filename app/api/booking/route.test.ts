@@ -13,9 +13,9 @@ vi.mock('@/lib/supabase/service', () => ({
   getServiceClient: vi.fn(() => service.client),
 }));
 vi.mock('@/lib/email/notify', () => ({
-  sendBookingNotification: (...args: unknown[]) => mail.sendBookingNotification(...args),
-  sendInquiryAcknowledgement: (...args: unknown[]) => mail.sendInquiryAcknowledgement(...args),
-  logBookingNotify: (...args: unknown[]) => mail.logBookingNotify(...args),
+  sendBookingNotification: mail.sendBookingNotification,
+  sendInquiryAcknowledgement: mail.sendInquiryAcknowledgement,
+  logBookingNotify: mail.logBookingNotify,
 }));
 
 const { POST } = await import('./route');
