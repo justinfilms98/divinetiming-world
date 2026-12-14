@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { isStagingDeployBranch } from '@/lib/deploy/stagingGuard';
+
 /**
  * Transactional email via the Resend REST API.
  *
@@ -7,6 +9,10 @@ import 'server-only';
  * Every function degrades to a no-op when RESEND_API_KEY is unset, matching
  * how checkout behaves without STRIPE_SECRET_KEY: a missing integration must
  * never turn a visitor's successful submission into an error.
+ *
+ * Staging safety: on staging/* branches, outbound mail only sends when
+ * RESEND_DELIVERY_OVERRIDE is set, and every recipient is rewritten to that
+ * address. Production ignores the override entirely.
  */
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
@@ -28,6 +34,7 @@ export type BookingNotifyOutcome =
   | 'sent'
   | 'not_configured'
   | 'skipped_no_recipient'
+  | 'blocked_staging_no_override'
   | 'provider_error'
   | 'network_error';
 
@@ -39,6 +46,7 @@ export function logBookingNotify(opts: {
   kind: BookingNotifyKind;
   outcome: BookingNotifyOutcome;
   httpStatus?: number;
+  redirected?: boolean;
 }): void {
   const payload: Record<string, unknown> = {
     event: 'booking_notify',
@@ -47,7 +55,28 @@ export function logBookingNotify(opts: {
     ok: opts.outcome === 'sent',
   };
   if (opts.httpStatus != null) payload.httpStatus = opts.httpStatus;
+  if (opts.redirected) payload.redirected = true;
   console.info(JSON.stringify(payload));
+}
+
+/**
+ * Resolve the actual delivery address.
+ * - Production / non-staging: original recipient; override ignored.
+ * - Staging without RESEND_DELIVERY_OVERRIDE: block (null).
+ * - Staging with override: force every send to the override inbox.
+ */
+export function resolveDeliveryRecipient(intendedTo: string): {
+  to: string;
+  redirected: boolean;
+} | null {
+  if (!isStagingDeployBranch()) {
+    return { to: intendedTo, redirected: false };
+  }
+  const override = process.env.RESEND_DELIVERY_OVERRIDE?.trim();
+  if (!override || !override.includes('@')) {
+    return null;
+  }
+  return { to: override, redirected: true };
 }
 
 interface SendArgs {
@@ -64,6 +93,12 @@ async function send({ to, subject, html, replyTo, kind }: SendArgs): Promise<boo
     return false;
   }
 
+  const delivery = resolveDeliveryRecipient(to);
+  if (!delivery) {
+    logBookingNotify({ kind, outcome: 'blocked_staging_no_override' });
+    return false;
+  }
+
   try {
     const res = await fetch(RESEND_ENDPOINT, {
       method: 'POST',
@@ -73,7 +108,7 @@ async function send({ to, subject, html, replyTo, kind }: SendArgs): Promise<boo
       },
       body: JSON.stringify({
         from: process.env.RESEND_FROM,
-        to: [to],
+        to: [delivery.to],
         subject,
         html,
         ...(replyTo && { reply_to: replyTo }),
@@ -82,14 +117,24 @@ async function send({ to, subject, html, replyTo, kind }: SendArgs): Promise<boo
 
     if (!res.ok) {
       // Status only — never log response bodies (may echo addresses or content).
-      logBookingNotify({ kind, outcome: 'provider_error', httpStatus: res.status });
+      logBookingNotify({
+        kind,
+        outcome: 'provider_error',
+        httpStatus: res.status,
+        redirected: delivery.redirected,
+      });
       await res.text().catch(() => '');
       return false;
     }
-    logBookingNotify({ kind, outcome: 'sent', httpStatus: res.status });
+    logBookingNotify({
+      kind,
+      outcome: 'sent',
+      httpStatus: res.status,
+      redirected: delivery.redirected,
+    });
     return true;
   } catch {
-    logBookingNotify({ kind, outcome: 'network_error' });
+    logBookingNotify({ kind, outcome: 'network_error', redirected: delivery.redirected });
     return false;
   }
 }
